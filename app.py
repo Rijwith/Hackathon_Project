@@ -3,7 +3,7 @@ from passlib.hash import sha256_crypt
 import psycopg2
 from flask import *
 app = Flask(__name__)
-app.secret_key="loginform"
+app.secret_key=os.environ["SECRET_KEY"]
 def get_db_connection():
     conn = psycopg2.connect(host='localhost',
                             database='university_db',

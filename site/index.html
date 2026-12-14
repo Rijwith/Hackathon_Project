@@ -1,0 +1,95 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>Attendance & leave</title><style>
+*{box-sizing:border-box}body{margin:0;color:#132e2c;background:radial-gradient(ellipse at top right,#d1e6d8,transparent 60%),#f6f4ea;min-height:100vh;font:16px/1.55 system-ui}main{width:min(960px,93%);margin:auto;padding:5vh 0}header{font:bold 12px monospace;letter-spacing:2px;border-bottom:1px solid #436962;padding-bottom:18px;color:#235853}h1{font:500 clamp(36px,6vw,66px)/1.08 Georgia;letter-spacing:-.04em;margin:36px 0 18px}h2{font:normal 28px Georgia}section,details{background:#fffef9;border:1px solid #d8dfd8;padding:clamp(14px,3vw,32px);border-radius:18px;margin:16px 0}input,button,select,textarea,.btn{font:inherit;padding:10px 14px;border:1px solid #b2c7bb;border-radius:10px;max-width:100%;color:inherit;background:white}input,select,textarea{width:100%}button,.btn{background:#11594d;color:white;border:none;cursor:pointer;text-decoration:none;display:inline-block;margin:4px 0}button:hover,.btn:hover{background:#233b34}button:disabled{opacity:.45}label{font-size:14px;font-weight:600;display:block;margin:6px 0}small,footer{color:#526962}summary{cursor:pointer;font-weight:600}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:14px}output{display:block;font:36px Georgia;margin:22px 0}p{max-width:74ch}hr{border:none;border-top:1px solid #ccd8cc}footer{margin:32px 0;font-size:13px}canvas{max-width:100%;height:auto}a{color:#135949}
+</style><main><header>RIJWITH MAMIDI　 /　 CAMPUS DESK</header><h1>Attendance & leave</h1>
+<p>Single-device workspace. Changes stay in this browser. Use sample names for demonstrations. Export records before clearing browser data.</p>
+<section><div class=grid><label>Class<input id=group value="Class A" maxlength=50></label><label>Date<input id=day type=date required></label></div>
+<form id=add><div class=grid><label>Roll number<input id=roll required maxlength=24 pattern="[a-zA-Z0-9_-]+"></label><label>Student alias<input id=alias maxlength=50 required></label></div><button>Add student</button> <button id=sample type=button>Try sample class</button></form><p id=note role=status></p></section>
+<section><h2>Class register</h2><div id=summary aria-live=polite></div><button id=bulk>Mark unrecorded present</button> <button id=csv>Export all dates ↓</button><div id=roster></div></section><section><h2>Leave requests</h2><form id=request><label>Student<select id=person required></select></label><label>Reason for selected date<input id=reason required maxlength=100></label><button>Request leave</button></form><div id=pending></div></section>
+<section><h2>Announcements</h2><form id=post><input placeholder="Write an announcement" aria-label="Announcement" id=message required maxlength=250><button>Publish locally</button></form><div id=board></div></section>
+<script>
+const $=id=>document.getElementById(id), key='workspace-Hackathon_Project'
+let classes=[]
+try{classes=JSON.parse(localStorage.getItem(key)||'[]')}catch{}
+const today=new Date()
+$('day').value=new Date(today-today.getTimezoneOffset()*60000).toISOString().slice(0,10)
+const group=()=>$('group').value.trim()||'Class A'
+function current(){
+ let c=classes.find(v=>v.name===group())
+ if(!c){c={name:group(),people:[],posts:[],requests:[]};classes.push(c)}
+ return c
+}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(classes));$('note').textContent='Saved on this device.'}catch{$('note').textContent='Storage unavailable. Export before leaving.'}
+ render()
+}
+function node(parent,tag,text){
+ const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
+}
+function add(id,name){
+ const c=current()
+ if(!name||c.people.some(p=>p.id===id))return false
+ c.people.push({id,name,marks:{}});return true
+}
+$('add').onsubmit=e=>{
+ e.preventDefault()
+ if(!add($('roll').value.toUpperCase(),$('alias').value.trim())){$('note').textContent='Enter a name and a unique roll number.';return}
+ e.target.reset();save()
+}
+$('sample').onclick=()=>{['Sky','Leaf','Sun'].forEach((n,i)=>add('DEMO'+i,n));save()}
+$('day').onchange=$('group').onchange=render
+$('bulk').onclick=()=>{if(!$('day').value)return;for(const p of current().people)p.marks[$('day').value]||='Present';save()}
+function render(){
+ const c=current(), date=$('day').value
+ const count=s=>c.people.filter(p=>p.marks[date]===s).length
+ $('summary').textContent=c.people.length+' students · '+count('Present')+' present · '+count('Absent')+' absent · '+count('Leave')+' on leave'
+ $('roster').replaceChildren()
+ $('person')?.replaceChildren()
+ for(const p of c.people){
+  const row=node($('roster'),'div','');row.className='grid'
+  const marks=Object.values(p.marks).filter(x=>x!=='Leave')
+  const rate=marks.length?Math.round(100*marks.filter(x=>x==='Present').length/marks.length)+'%':'—'
+  node(row,'p',p.id+' · '+p.name+' · '+rate)
+  const sel=node(row,'select','');sel.setAttribute('aria-label','Attendance '+p.id);sel.disabled=!date
+  for(const status of ['','Present','Absent','Leave'])sel.add(new Option(status||'Unmarked',status))
+  sel.value=p.marks[date]||''
+  sel.onchange=()=>{if(sel.value)p.marks[date]=sel.value;else delete p.marks[date];save()}
+  $('person')?.add(new Option(p.name+' · '+p.id,p.id))
+ }
+ if(!$('person'))return
+ $('pending').replaceChildren();$('board').replaceChildren()
+ for(const r of c.requests){
+  node($('pending'),'p',r.id+' · '+r.day+' · '+r.reason+' · '+r.state)
+  if(r.state==='Pending')for(const state of ['Approved','Declined']){
+   node($('pending'),'button',state==='Approved'?'Approve':'Decline').onclick=()=>{
+    const p=c.people.find(p=>p.id===r.id)
+    if(state==='Approved'){
+     if(p.marks[r.day]&&p.marks[r.day]!=='Leave'&&!confirm('Replace recorded attendance with leave?'))return
+     p.marks[r.day]='Leave'
+    }
+    r.state=state;save()
+   }
+  }
+ }
+ for(const post of c.posts)node($('board'),'p',post)
+}
+if($('request')){
+ $('request').onsubmit=e=>{
+  e.preventDefault();const c=current(),id=$('person').value,day=$('day').value
+  if(!day||!id||!$('reason').value.trim()||c.requests.some(r=>r.id===id&&r.day===day&&r.state==='Pending')){alert('Check the date and student or resolve the pending request first.');return}
+  c.requests.unshift({id,day,reason:$('reason').value.trim(),state:'Pending'});$('reason').value='';save()
+ }
+ $('post').onsubmit=e=>{e.preventDefault();current().posts.unshift($('day').value+' · '+$('message').value);$('message').value='';save()}
+}
+$('csv').onclick=()=>{
+ const c=current(),rows=[['Class','Roll','Name','Date','Status']]
+ for(const p of c.people){
+  const days=Object.keys(p.marks).sort()
+  for(const d of days.length?days:[''])rows.push([c.name,p.id,p.name,d,p.marks[d]||'Unmarked'])
+ }
+ const quote=s=>'"'+(/^[\s]*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv'}));link.download='attendance.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),4000)
+}
+render()
+</script>
+</main></html>
